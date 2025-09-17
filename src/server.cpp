@@ -46,8 +46,25 @@ std::vector<unsigned char> parse_qname(const unsigned char *buffer, int &offset)
     }
     return qname;
 }
-int main()
+int main(int argc, char *argv[])
 {
+
+    if (argc != 3 || std::string(argv[1]) != "--resolver")
+    {
+        std::cerr << "Usage: ./your_server --resolver <ip>:<port>\n";
+        return 1;
+    }
+
+    std::string resolver_addr(argv[2]);
+    auto pos = resolver_addr.find(':');
+    if (pos == std::string::npos)
+    {
+        std::cerr << "Resolver must be in format <ip>:<port>\n";
+        return 1;
+    }
+    std::string resolver_ip = resolver_addr.substr(0, pos);
+    uint16_t resolver_port = std::stoi(resolver_addr.substr(pos + 1));
+
     // Flush after every std::cout / std::cerr
     std::cout << std::unitbuf;
     std::cerr << std::unitbuf;
@@ -89,6 +106,18 @@ int main()
         std::cerr << "Bind failed: " << strerror(errno) << std::endl;
         return 1;
     }
+
+    int forwardSocket = socket(AF_INET, SOCK_DGRAM, 0);
+    if (forwardSocket == -1)
+    {
+        perror("Forward socket creation failed");
+        return 1;
+    }
+
+    sockaddr_in resolver;
+    resolver.sin_family = AF_INET;
+    resolver.sin_port = htons(resolver_port);
+    inet_pton(AF_INET, resolver_ip.c_str(), &resolver.sin_addr);
 
     int bytesRead;
     char buffer[512];
@@ -165,6 +194,66 @@ int main()
 
         // Create an empty response
         // we need to make a dns header
+        std::vector<std::vector<unsigned char>> answers;
+        for (int i = 0; i < qdcount; i++)
+        {
+            unsigned char fwdPacket[512];
+            int fwdOffset = 0;
+
+            // Copy header
+            uint16_t id_net = htons(req_id);
+            std::memcpy(fwdPacket + fwdOffset, &id_net, 2);
+            fwdOffset += 2;
+
+            uint16_t flags_net = htons(0x0100); // standard query
+            std::memcpy(fwdPacket + fwdOffset, &flags_net, 2);
+            fwdOffset += 2;
+
+            uint16_t qdcount_net = htons(1); // one question at a time
+            std::memcpy(fwdPacket + fwdOffset, &qdcount_net, 2);
+            fwdOffset += 2;
+
+            uint16_t zeros = 0;
+            std::memcpy(fwdPacket + fwdOffset, &zeros, 2); // ANCOUNT
+            fwdOffset += 2;
+            std::memcpy(fwdPacket + fwdOffset, &zeros, 2); // NSCOUNT
+            fwdOffset += 2;
+            std::memcpy(fwdPacket + fwdOffset, &zeros, 2); // ARCOUNT
+            fwdOffset += 2;
+
+            // Copy question
+            std::memcpy(fwdPacket + fwdOffset, questions[i].data(), questions[i].size());
+            fwdOffset += questions[i].size();
+
+            uint16_t qtype_net = htons(qtypes[i]);
+            std::memcpy(fwdPacket + fwdOffset, &qtype_net, 2);
+            fwdOffset += 2;
+
+            uint16_t qclass_net = htons(qclasses[i]);
+            std::memcpy(fwdPacket + fwdOffset, &qclass_net, 2);
+            fwdOffset += 2;
+
+            // Send to resolver
+            sendto(forwardSocket, fwdPacket, fwdOffset, 0,
+                   reinterpret_cast<struct sockaddr *>(&resolver), sizeof(resolver));
+
+            // Receive response from resolver
+            unsigned char fwdResp[512];
+            socklen_t rlen = sizeof(resolver);
+            int rbytes = recvfrom(forwardSocket, fwdResp, sizeof(fwdResp), 0,
+                                  reinterpret_cast<struct sockaddr *>(&resolver), &rlen);
+            if (rbytes > 0)
+            {
+                // Extract answer section (after question)
+                int a_offset = 12;
+                // skip question in resolver response
+                parse_qname(fwdResp, a_offset);
+                a_offset += 4; // qtype + qclass
+                // append everything else (answers)
+                std::vector<unsigned char> ans(fwdResp + a_offset, fwdResp + rbytes);
+                answers.push_back(ans);
+            }
+        }
         unsigned char response[512];
         int offset = 0;
 
@@ -183,7 +272,7 @@ int main()
         offset += 2;
 
         // ANCOUNT = 1
-        uint16_t ancount = htons(qdcount);
+        uint16_t ancount = htons(answers.size());
         std::memcpy(response + offset, &ancount, 2);
         offset += 2;
 
@@ -214,30 +303,10 @@ int main()
         }
 
         //---Answer---
-        for (int i = 0; i < qdcount; i++)
+        for (auto &ans : answers)
         {
-            std::memcpy(response + offset, questions[i].data(), questions[i].size());
-            offset += questions[i].size();
-
-            uint16_t atype_net = htons(1); // A record
-            std::memcpy(response + offset, &atype_net, 2);
-            offset += 2;
-
-            uint16_t aclass_net = htons(1); // IN
-            std::memcpy(response + offset, &aclass_net, 2);
-            offset += 2;
-
-            uint32_t ttl = htonl(60);
-            std::memcpy(response + offset, &ttl, 4);
-            offset += 4;
-
-            uint16_t rdlength = htons(4);
-            std::memcpy(response + offset, &rdlength, 2);
-            offset += 2;
-
-            unsigned char rdata[4] = {8, 8, 8, 8}; // example IP
-            std::memcpy(response + offset, rdata, 4);
-            offset += 4;
+            std::memcpy(response + offset, ans.data(), ans.size());
+            offset += ans.size();
         }
 
         // Send response
