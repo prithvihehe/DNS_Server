@@ -3,6 +3,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
+#include <bits/stdc++.h>
 
 int main()
 {
@@ -159,8 +160,8 @@ int main()
 
         //---Question Section---
 
-        std::memcpy(response + offset, qname.data(), sizeof(qname));
-        offset += sizeof(qname);
+        std::memcpy(response + offset, qname.data(), qname.size());
+        offset += qname.size();
 
         // Type: A(0x0001)
         uint16_t qtype_net = htons(qtype);
@@ -174,7 +175,7 @@ int main()
 
         //---Answer---
         std::memcpy(response + offset, qname.data(), (qname.size()));
-        offset += sizeof(qname);
+        offset += qname.size();
 
         // Type = A
         std::memcpy(response + offset, &qtype_net, 2);
