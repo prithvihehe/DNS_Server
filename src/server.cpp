@@ -66,7 +66,18 @@ int main()
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
         // Create an empty response
-        char response[1] = {'\0'};
+        // we need to make a dns header
+        unsigned char response[12] = {
+            0x00, 0x00, // Transaction ID (placeholder for now)
+            1 << 7,     // Flags (0x80 = QR bit set → response, rest 0)
+            0x00,       // More flags (still 0)
+            0x00, 0x00, // QDCOUNT (0)
+            0x00, 0x00, // ANCOUNT (0)
+            0x00, 0x00, // NSCOUNT (0)
+            0x00, 0x00  // ARCOUNT (0)
+        };
+        uint16_t packet_id = htons(1234);
+        std::memcpy(response, &packet_id, sizeof(packet_id));
 
         // Send response
         if (sendto(udpSocket, response, sizeof(response), 0, reinterpret_cast<struct sockaddr *>(&clientAddress), sizeof(clientAddress)) == -1)
