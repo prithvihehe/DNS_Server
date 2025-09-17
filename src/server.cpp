@@ -86,7 +86,7 @@ int main()
         offset += 2;
 
         // ANCOUNT = 0
-        uint16_t ancount = htons(0);
+        uint16_t ancount = htons(1);
         std::memcpy(response + offset, &ancount, 2);
         offset += 2;
 
@@ -119,8 +119,37 @@ int main()
         std::memcpy(response + offset, &qclass, 2);
         offset += 2;
 
+        //---Answer---
+        std::memcpy(response + offest, qname, sizeof(qname));
+        offset += sizeof(qname);
+
+        // Type = A
+        uint16_t atype = htons(1);
+        std::memcpy(response + offset, &atype, 2);
+        offset += 2;
+
+        // CLASS: IN
+        uint16_t aclass = htons(1);
+        std::memcpy(response + offset, &aclass, 2);
+        offset += 2;
+
+        // TTL = 60s;
+        uint16_t ttl = htons(60);
+        std::memcpy(response + offset, &ttl, 4);
+        offset += 4;
+
+        // ipv4 addr length;
+        uint16_t rdlength = htons(4);
+        std::memcpy(response + offset, &rdlength, 2);
+        offset += 2;
+
+        // RDATA = 8.8.8.8
+        unsigned char rdata[4] = {8, 8, 8, 8};
+        std::memcpy(response + offset, rdata, 4);
+        offset += 4;
+
         // Send response
-        if (sendto(udpSocket, response, sizeof(response), 0, reinterpret_cast<struct sockaddr *>(&clientAddress), sizeof(clientAddress)) == -1)
+        if (sendto(udpSocket, response, offset, 0, reinterpret_cast<struct sockaddr *>(&clientAddress), sizeof(clientAddress)) == -1)
         {
             perror("Failed to send response");
         }
