@@ -120,7 +120,7 @@ int main()
         offset += 2;
 
         //---Answer---
-        std::memcpy(response + offest, qname, sizeof(qname));
+        std::memcpy(response + offset, qname, sizeof(qname));
         offset += sizeof(qname);
 
         // Type = A
@@ -134,7 +134,7 @@ int main()
         offset += 2;
 
         // TTL = 60s;
-        uint16_t ttl = htons(60);
+        uint32_t ttl = htons(60);
         std::memcpy(response + offset, &ttl, 4);
         offset += 4;
 
