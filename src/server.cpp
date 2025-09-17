@@ -65,19 +65,46 @@ int main()
         buffer[bytesRead] = '\0';
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
+        // Extract ID
+        uint16_t req_id;
+        std::memcpy(&req_id, buffer, 2);
+        req_id = ntohs(req_id);
+
+        // Extract flags
+        uint16_t req_flags;
+        std::memcpy(&req_flags, buffer + 2, 2);
+        req_flags = ntohs(req_flags);
+
+        // Parsing
+        uint16_t opcode = (req_flags >> 11) & 0xF;
+        uint16_t rd = (req_flags >> 8) & 0x1;
+
+        // Building response flags
+        uint16_t qr = 1 << 15; // QR = 1 (response)
+        uint16_t aa = 0 << 10; // AA = 0
+        uint16_t tc = 0 << 9;  // TC = 0
+        uint16_t ra = 0 << 7;  // RA = 0
+        uint16_t z = 0 << 4;   // Z = 0
+
+        // RCODE depends on OPCODE
+        uint16_t rcode = (opcode == 0) ? 0 : 4;
+
+        // Put it together
+        uint16_t resp_flags = qr | (opcode << 11) | (rd << 8) | ra | rcode;
+        resp_flags = htons(resp_flags);
+
         // Create an empty response
         // we need to make a dns header
         unsigned char response[512];
         int offset = 0;
 
         //---Header---
-        uint16_t packet_id = htons(1234);
+        uint16_t packet_id = htons(req_id);
         std::memcpy(response + offset, &packet_id, 2);
         offset += 2;
 
         // Flags: 0x8180 = std response
-        uint16_t flags = htons(0x8180);
-        std::memcpy(response + offset, &flags, 2);
+        std::memcpy(response + offset, &resp_flags, 2);
         offset += 2;
 
         // QDCOUNT
@@ -85,7 +112,7 @@ int main()
         std::memcpy(response + offset, &qdcount, 2);
         offset += 2;
 
-        // ANCOUNT = 0
+        // ANCOUNT = 1
         uint16_t ancount = htons(1);
         std::memcpy(response + offset, &ancount, 2);
         offset += 2;
