@@ -93,6 +93,36 @@ int main()
         uint16_t resp_flags = qr | (opcode << 11) | (rd << 8) | ra | rcode;
         resp_flags = htons(resp_flags);
 
+        int q_offset = 12;
+
+        std::vector<unsigned char> qname;
+        while (buffer[q_offset] != 0)
+        {
+            int label_len = buffer[q_offset];
+            qname.push_back(buffer[q_offset]);
+            q_offset++;
+            for (int i = 0; i < label_len; i++)
+            {
+                qname.push_back(buffer[q_offset]);
+                q_offset++;
+            }
+        }
+
+        qname.push_back(0x00);
+        q_offset++;
+
+        // Parse Qtype
+        uint16_t qtype;
+        std::memcpy(&qtype, buffer + q_offset, 2);
+        qtype = ntohs(qtype);
+        q_offset += 2;
+
+        // Parse Class
+        uint16_t qclass;
+        std::memcpy(&qclass, buffer + q_offset, 2);
+        qclass = ntohs(qclass);
+        q_offset += 2;
+
         // Create an empty response
         // we need to make a dns header
         unsigned char response[512];
@@ -128,36 +158,30 @@ int main()
         offset += 2;
 
         //---Question Section---
-        const unsigned char qname[] = {
-            0x0c, 'c', 'o', 'd', 'e', 'c', 'r', 'a', 'f', 't', 'e', 'r', 's',
-            0x02, 'i', 'o',
-            0x00};
 
-        std::memcpy(response + offset, qname, sizeof(qname));
+        std::memcpy(response + offset, qname.data(), sizeof(qname));
         offset += sizeof(qname);
 
         // Type: A(0x0001)
-        uint16_t qtype = htons(1);
-        std::memcpy(response + offset, &qtype, 2);
+        uint16_t qtype_net = htons(qtype);
+        std::memcpy(response + offset, &qtype_net, 2);
         offset += 2;
 
         // Class: IN (0x0001)
-        uint16_t qclass = htons(1);
-        std::memcpy(response + offset, &qclass, 2);
+        uint16_t qclass_net = htons(qclass);
+        std::memcpy(response + offset, &qclass_net, 2);
         offset += 2;
 
         //---Answer---
-        std::memcpy(response + offset, qname, sizeof(qname));
+        std::memcpy(response + offset, qname.data(), (qname.size()));
         offset += sizeof(qname);
 
         // Type = A
-        uint16_t atype = htons(1);
-        std::memcpy(response + offset, &atype, 2);
+        std::memcpy(response + offset, &qtype_net, 2);
         offset += 2;
 
         // CLASS: IN
-        uint16_t aclass = htons(1);
-        std::memcpy(response + offset, &aclass, 2);
+        std::memcpy(response + offset, &qclass_net, 2);
         offset += 2;
 
         // TTL = 60s;
