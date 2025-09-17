@@ -3,6 +3,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
+#include <arpa/inet.h>
 #include <bits/stdc++.h>
 
 std::vector<unsigned char> parse_qname(const unsigned char *buffer, int &offset)
@@ -133,7 +134,7 @@ int main(int argc, char *argv[])
             break;
         }
 
-        buffer[bytesRead] = '\0';
+        // buffer[bytesRead] = '\0';
         std::cout << "Received " << bytesRead << " bytes: " << buffer << std::endl;
 
         // Parse Header
@@ -317,6 +318,7 @@ int main(int argc, char *argv[])
     }
 
     close(udpSocket);
+    close(forwardSocket);
 
     return 0;
 }
