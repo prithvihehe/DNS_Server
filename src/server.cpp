@@ -67,17 +67,57 @@ int main()
 
         // Create an empty response
         // we need to make a dns header
-        unsigned char response[12] = {
-            0x00, 0x00, // Transaction ID (placeholder for now)
-            1 << 7,     // Flags (0x80 = QR bit set → response, rest 0)
-            0x00,       // More flags (still 0)
-            0x00, 0x00, // QDCOUNT (0)
-            0x00, 0x00, // ANCOUNT (0)
-            0x00, 0x00, // NSCOUNT (0)
-            0x00, 0x00  // ARCOUNT (0)
-        };
+        unsigned char response[512];
+        int offset = 0;
+
+        //---Header---
         uint16_t packet_id = htons(1234);
-        std::memcpy(response, &packet_id, sizeof(packet_id));
+        std::memcpy(response + offset, &packet_id, 2);
+        offset += 2;
+
+        // Flags: 0x8180 = std response
+        uint16_t flags = htons(0x8180);
+        std::memcpy(response + offset, &flags, 2);
+        offset += 2;
+
+        // QDCOUNT
+        uint16_t qdcount = htons(1);
+        std::memcpy(response + offset, &qdcount, 2);
+        offset += 2;
+
+        // ANCOUNT = 0
+        uint16_t ancount = htons(0);
+        std::memcpy(response + offset, &ancount, 2);
+        offset += 2;
+
+        // NSCOUNT = 0
+        uint16_t nscount = htons(0);
+        std::memcpy(response + offset, &nscount, 2);
+        offset += 2;
+
+        // ARCOUNT = 0
+        uint16_t arcount = htons(0);
+        std::memcpy(response + offset, &arcount, 2);
+        offset += 2;
+
+        //---Question Section---
+        const unsigned char qname[] = {
+            0x0c, 'c', 'o', 'd', 'e', 'c', 'r', 'a', 'f', 't', 'e', 'r', 's',
+            0x02, 'i', 'o',
+            0x00};
+
+        std::memcpy(response + offset, qname, sizeof(qname));
+        offset += sizeof(qname);
+
+        // Type: A(0x0001)
+        uint16_t qtype = htons(1);
+        std::memcpy(response + offset, &qtype, 2);
+        offset += 2;
+
+        // Class: IN (0x0001)
+        uint16_t qclass = htons(1);
+        std::memcpy(response + offset, &qclass, 2);
+        offset += 2;
 
         // Send response
         if (sendto(udpSocket, response, sizeof(response), 0, reinterpret_cast<struct sockaddr *>(&clientAddress), sizeof(clientAddress)) == -1)
